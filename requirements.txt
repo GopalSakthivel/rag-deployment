@@ -1,0 +1,7 @@
+fastapi==0.111.1
+uvicorn[standard]==0.23.2
+langchain==0.1.0  # or latest compatible version
+sentence-transformers==2.2.2
+faiss-cpu==1.7.4  # use faiss-gpu if you plan GPU support
+llama-cpp-python==0.1.51
+pydantic==2.3.0

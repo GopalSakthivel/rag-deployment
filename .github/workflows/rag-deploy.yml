@@ -1,0 +1,61 @@
+name: CI/CD - RAG Deployment (FastAPI + LLM)
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - 'app/**'
+      - 'Dockerfile'
+      - 'requirements.txt'
+
+jobs:
+  build-push-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v2
+        with:
+          registry: ghcr.io
+          username: ${{ secrets.GHCR_USERNAME }}
+          password: ${{ secrets.GHCR_TOKEN }}
+
+      - name: Set lowercase username
+        run: echo "USERNAME_LC=${GHCR_USERNAME,,}" >> $GITHUB_ENV
+        env:
+          GHCR_USERNAME: ${{ secrets.GHCR_USERNAME }}
+
+      - name: Build Docker image
+        run: |
+          docker build -t ghcr.io/${USERNAME_LC}/rag-app:latest \
+                       -t ghcr.io/${USERNAME_LC}/rag-app:${GITHUB_SHA} .
+
+      - name: Push Docker image
+        run: |
+          docker push ghcr.io/${USERNAME_LC}/rag-app:latest
+          docker push ghcr.io/${USERNAME_LC}/rag-app:${GITHUB_SHA}
+
+      - name: Test RAG container
+        run: |
+          # Run container with mounted volumes for large model and FAISS DB
+          docker run -d \
+            -p 8000:8000 \
+            -v ${{ github.workspace }}/models:/app/models \
+            -v ${{ github.workspace }}/faiss_index:/app/faiss_index \
+            --name test-rag-container \
+            ghcr.io/${USERNAME_LC}/rag-app:latest
+
+          # Wait a few seconds for startup
+          sleep 15
+
+          # Test extraction endpoint
+          curl -X POST "http://localhost:8000/extract_invoice" \
+            -H "Content-Type: application/json" \
+            -d '{"text":"INV-12345"}'
+
+          # Stop and remove container
+          docker stop test-rag-container
+          docker rm test-rag-container
